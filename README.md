@@ -1,4 +1,4 @@
-# dsh-duckai-free
+﻿# dsh-duckai-free
 
 [简体中文](README.md) | [繁体中文](README.ZHTW.md) | [English](README.EN.md)
 
@@ -27,6 +27,10 @@
 
 `https://github.com/Toushou-114514/dsh-duckai-free`
 
+或者
+
+对**AGENT**说"oi帮我装一下这个插件`https://github.com/Toushou-114514/dsh-duckai-free`"
+
 安装后到插件设置里确认 `baseURL` 指向你的中继，然后新开一个会话，模型选择框里就能看到 `DuckAI Free`。
 
 ## 配置
@@ -42,11 +46,12 @@
 
 ## 限制
 
-- 只转发文本，对话里的图片不会传给模型。
-- 目录中的付费模型会列出来，但没有 duck.ai 订阅时调用会失败。
+- 纯文本对话，对话里的图片不会传给模型。
+- 列表里会出现付费模型，但没 duck.ai 订阅调用会失败。
 - 生图固定 `1024x1024`、单张。
-- 使用量（usage）显示为 0：duck.ai 的流不返回 token 计数。
-- 如果你在**中国大陆**那么你必须要**挂梯子**，以防模型用不了和封IP
+- 使用量（usage）显示为 0，duck.ai 的流不返回 token 计数。
+- 如果你在**中国大陆**，那你得**挂代理**，否则模型用不了、IP 会被 ban。
+
 ## 许可
 
 MIT
@@ -55,4 +60,4 @@ MIT
 
 制作 [Toushou](https://github.com/Toushou-114514)
 
-仓库 [dsh-duckai-free](https://github.com/Toushou-114514/dsh-duckai-free)
+源码 [dsh-duckai-free](https://github.com/Toushou-114514/dsh-duckai-free)

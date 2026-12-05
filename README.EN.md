@@ -1,4 +1,4 @@
-# dsh-duckai-free
+﻿# dsh-duckai-free
 
 [简体中文](README.md) | [繁体中文](README.ZHTW.md) | [English](README.EN.md)
 
@@ -26,6 +26,8 @@ In DSH, open **Plugins → Add plugin** and enter
 or
 
 `https://github.com/Toushou-114514/dsh-duckai-free`
+
+or tell your **AGENT**: "oi help me install this plugin `https://github.com/Toushou-114514/dsh-duckai-free`"
 
 After installing, check in the plugin settings that `baseURL` points at your relay, then start a new session — `DuckAI Free` will appear in the model picker.
 
