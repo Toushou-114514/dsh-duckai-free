@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DuckAI Free",
+    "description": "在模型选择框里加入 DuckAI Free 分类（duckaifree）：模型与思考强度都实时跟随本机 DuckAI2API 中继的官方目录，含 GPT Image 2 生图。",
+    "detail": "docs/DETAIL.md"
+  }
+}

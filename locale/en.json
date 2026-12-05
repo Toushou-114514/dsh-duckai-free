@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DuckAI Free",
+    "description": "Adds the DuckAI Free category (duckaifree) to the model picker: models and thinking tiers follow the local DuckAI2API relay's live catalog, plus GPT Image 2 generation.",
+    "detail": "docs/DETAIL.md"
+  }
+}

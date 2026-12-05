@@ -1,0 +1,5 @@
+- insert:
+    - id: duckai-free
+      name: 'dsh-duckai-free'
+      config:
+        baseURL: http://127.0.0.1:54188/v1
