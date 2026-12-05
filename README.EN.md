@@ -1,4 +1,4 @@
-﻿# dsh-duckai-free
+# dsh-duckai-free
 
 [简体中文](README.md) | [繁体中文](README.ZHTW.md) | [English](README.EN.md)
 
@@ -10,12 +10,15 @@ Adds **free DuckAI models** to [DeepSeek Harness](https://github.com/deepseek-ai
 - **Live thinking tiers**: the tiers each model supports (none / low / medium) are read from the official `capabilities.reasoning_effort` field, so unsupported tiers never appear in the picker.
 - **Paid models marked**: models that need a duck.ai subscription carry the literal marker `（付费）` right after the name (the marker stays in Chinese in the UI).
 - **GPT Image 2 generation**: select that model, describe the picture, and an image comes back in roughly 25–30 seconds.
+- **Bundled relay**: the plugin ships DuckAI2API as `dist/DuckAI2API.exe` and starts it in the background when the plugin is enabled — no Python install, no batch file.
 
 ## Requirements
 
-This plugin is a **client**. It needs an OpenAI-compatible local service, [DuckAI2API](https://github.com/), running at `http://127.0.0.1:54188/v1` (the default address; changeable in the plugin config).
+**Windows only.**
 
-That relay talks to duck.ai through a headless browser. Because duck.ai only serves IPs outside mainland China, the relay must go through a proxy — otherwise you get 451, timeouts, or 502 `textarea not found`.
+The plugin starts its bundled relay, which talks to duck.ai. Because duck.ai only serves IPs outside mainland China, **you need a proxy** there — otherwise the catalog falls back to the built-in snapshot (all free, no thinking tiers).
+
+Set your proxy in the plugin config as `proxyUrl`, e.g. `http://127.0.0.1:7890`.
 
 ## Installation
 
@@ -29,18 +32,22 @@ or
 
 or tell your **AGENT**: "oi help me install this plugin `https://github.com/Toushou-114514/dsh-duckai-free`"
 
-After installing, check in the plugin settings that `baseURL` points at your relay, then start a new session — `DuckAI Free` will appear in the model picker.
+After enabling, the bundled relay starts automatically in the background (5–15 seconds on first run). Start a new session and `DuckAI Free` appears in the model picker.
 
 ## Configuration
 
-The patch row has a single setting:
+The patch row has three settings:
 
 ```yaml
 - id: duckai-free
   name: dsh-duckai-free
   config:
-    baseURL: http://127.0.0.1:54188/v1
+    baseURL: http://127.0.0.1:54188/v1   # relay root
+    relayPort: 54188                     # relay port
+    proxyUrl: http://127.0.0.1:7890      # local HTTP proxy (Clash / FlClash / V2Ray)
 ```
+
+Leave `proxyUrl` empty to use `DUCKAI_PROXY` from `dist/.env`.
 
 ## Limitations
 

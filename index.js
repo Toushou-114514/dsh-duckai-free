@@ -2,14 +2,18 @@
  * DuckAI Free - an LLM adapter plugin for DeepSeek Harness.
  *
  * Exposes one provider route ("duckaifree") backed by a local DuckAI2API
- * relay: an OpenAI-compatible bridge to duck.ai. The plugin speaks the
- * chat-completions wire protocol directly, so it depends neither on the
- * pi-ai adapter family nor on stored provider settings: the route exists
- * exactly as long as this plugin is enabled.
+ * relay: an OpenAI-compatible bridge to duck.ai. The relay ships as a single
+ * Windows exe (dist/DuckAI2API.exe) and is started automatically when this
+ * plugin is enabled - no Python, no venv, no batch file.
  *
  * The "GPT Image 2" entry is routed to the relay's /v1/images/generations
  * endpoint and its answer is delivered as Markdown image text.
  */
+
+import { spawn } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 /** The Harness LLM seam, when this package can resolve it. */
 let seam = {}
@@ -44,9 +48,9 @@ const EFFORT_ORDER = ['none', 'low', 'medium']
  * model accepts; nothing here is offered unless the catalog lists it.
  */
 const EFFORT_LABELS = {
-  none: { name: 'none', description: '不思考，回答最快' },
+  none: { name: 'none', description: '不思考，直接回答' },
   low: { name: 'low', description: '轻度思考' },
-  medium: { name: 'medium', description: '深入思考，最慢' },
+  medium: { name: 'medium', description: '深度思考，最强' },
 }
 
 /** Used only while the relay cannot be asked which tiers a model supports. */
@@ -77,6 +81,13 @@ const IMAGE_MODEL = {
 /** How long a /v1/models answer is reused before asking the relay again. */
 const CATALOG_TTL_MS = 15000
 const CATALOG_TIMEOUT_MS = 5000
+
+/** Where this plugin lives on disk (works for npm installs and junctions). */
+const PLUGIN_DIR = dirname(fileURLToPath(import.meta.url))
+const RELAY_EXE = join(PLUGIN_DIR, 'dist', 'DuckAI2API.exe')
+
+/** Default relay port; overridable through the row config. */
+const DEFAULT_RELAY_PORT = 54188
 
 function isImageModel(id) {
   return id === IMAGE_MODEL.id
@@ -158,6 +169,63 @@ function usageOf(raw) {
   const output = Number.isFinite(raw.completion_tokens) ? raw.completion_tokens : 0
   const total = Number.isFinite(raw.total_tokens) ? raw.total_tokens : input + output
   return { inputTokens: input, outputTokens: output, totalTokens: total }
+}
+
+/** Read the KEY=VALUE pairs out of a .env sitting next to the exe. */
+function loadEnvFile(envPath) {
+  if (!existsSync(envPath)) return {}
+  const out = {}
+  for (const raw of readFileSync(envPath, 'utf8').split('\n')) {
+    const line = raw.trim()
+    if (line.length === 0 || line.startsWith('#') || !line.includes('=')) continue
+    const index = line.indexOf('=')
+    const key = line.slice(0, index).trim()
+    const value = line.slice(index + 1).trim().replace(/^"|"$/g, '')
+    if (key.length > 0) out[key] = value
+  }
+  return out
+}
+
+/** Poll the relay until it answers /v1/models. */
+async function waitForRelay(port, timeoutMs) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/v1/models`, {
+        signal: AbortSignal.timeout(1500),
+      })
+      if (response.ok) return true
+    } catch {
+      // not up yet
+    }
+    await new Promise(resolve => setTimeout(resolve, 700))
+  }
+  return false
+}
+
+/**
+ * Start the bundled relay exe when nothing is listening yet. The child is
+ * detached so the relay outlives this plugin, and hidden so no console flash.
+ */
+async function ensureRelay(port, proxyUrl) {
+  if (await waitForRelay(port, 1500)) return 'already-running'
+  if (!existsSync(RELAY_EXE)) return 'exe-missing'
+
+  const cwd = dirname(RELAY_EXE)
+  const env = { ...loadEnvFile(join(cwd, '.env')), ...process.env, PORT: String(port) }
+  const proxy = proxyUrl || env.DUCKAI_PROXY
+  if (proxy) env.DUCKAI_PROXY = proxy
+
+  const child = spawn(RELAY_EXE, [], {
+    cwd,
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+    env,
+  })
+  child.unref()
+
+  return (await waitForRelay(port, 25000)) ? 'started' : 'timeout'
 }
 
 class DuckAIAdapter extends BaseAdapter {
@@ -337,7 +405,7 @@ class DuckAIAdapter extends BaseAdapter {
       const detail = error === null || error === undefined ? String(error) : String(error.message ?? error)
       throw new LlmError(
         'DuckAI2API relay is not reachable at ' + this.baseURL
-          + ' - start the relay (start.bat) first. ' + detail,
+          + ' - the bundled relay may still be starting. ' + detail,
         'CONNECTION_FAILED',
       )
     }
@@ -586,7 +654,20 @@ class DuckAIAdapter extends BaseAdapter {
  * @param config - row config; baseURL points at the relay /v1 root.
  */
 export function apply(ctx, config) {
-  const baseURL = String(config?.baseURL ?? 'http://127.0.0.1:54188/v1').replace(/\/+$/, '')
+  const port = Number(config?.relayPort ?? DEFAULT_RELAY_PORT)
+  const proxyUrl = typeof config?.proxyUrl === 'string' ? config.proxyUrl : ''
+
+  // Bring the bundled relay up as soon as the plugin is enabled.
+  ctx.effect(() => {
+    ensureRelay(port, proxyUrl).then(result => {
+      console.log('[duckai-free] relay: ' + result)
+    }).catch(error => {
+      console.error('[duckai-free] relay start failed: ' + (error?.message ?? error))
+    })
+    return () => {}
+  })
+
+  const baseURL = String(config?.baseURL ?? 'http://127.0.0.1:' + port + '/v1').replace(/\/+$/, '')
   const adapter = new DuckAIAdapter(baseURL)
   ctx.effect(() => ctx.llm.registerAdapter([PROVIDER], adapter))
 }

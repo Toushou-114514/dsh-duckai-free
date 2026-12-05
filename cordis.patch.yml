@@ -3,3 +3,8 @@
       name: 'dsh-duckai-free'
       config:
         baseURL: http://127.0.0.1:54188/v1
+        relayPort: 54188
+        # 本地代理地址（Clash / FlClash / V2Ray 的 HTTP 混合端口）。
+        # 留空则使用 dist/.env 里的 DUCKAI_PROXY；中国大陆必须走代理，
+        # 否则 duck.ai 返回 451，模型列表退回静态快照（无付费标记、无思考档位）。
+        proxyUrl: http://127.0.0.1:7890

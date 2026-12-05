@@ -1,8 +1,8 @@
 {
   "name": "dsh-duckai-free",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "type": "module",
-  "description": "DuckAI Free provider for DeepSeek Harness: live duck.ai model catalog, live thinking tiers, and GPT Image 2 generation through a local DuckAI2API relay.",
+  "description": "DuckAI Free provider for DeepSeek Harness: live duck.ai model catalog, live thinking tiers, and GPT Image 2 generation through a bundled DuckAI2API relay.",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -24,6 +24,8 @@
   "files": [
     "index.js",
     "cordis.patch.yml",
+    "dist/DuckAI2API.exe",
+    "dist/.env.example",
     "locale/*.json",
     "docs",
     "icon.png",
