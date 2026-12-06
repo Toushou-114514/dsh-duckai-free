@@ -10,10 +10,33 @@
  * endpoint and its answer is delivered as Markdown image text.
  */
 
-import { spawn } from 'node:child_process'
+import { spawn, execSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+/** Schema for the plugin's settings page. Volatile fields apply in place.
+ *  DSH's loader resolves this bare specifier from the active profile's scope. */
+let z = null
+try {
+  const mod = await import('@deepseek-ai/schemastery')
+  z = mod.default ?? mod
+} catch {}
+
+export const Config = z === null ? undefined : z.object({
+  baseURL: z.string().volatile(),
+  relayPort: z.number().step(1).min(1).max(65535).default(54188).volatile(),
+  proxyUrl: z.string().volatile(),
+  serviceEnabled: z.boolean().default(true).volatile(),
+  hidePaid: z.boolean().default(false).volatile(),
+  // JSON-encoded maps/lists, kept as strings so the auto-generated form shows
+  // a single editable text field per setting.
+  effortsJson: z.string().default('{}').volatile(),
+  hiddenJson: z.string().default('[]').volatile(),
+  // Control channel: the settings page writes "action:nonce" here to ask the
+  // host to start/stop/refresh. The nonce makes every press a distinct change.
+  command: z.string().default('').volatile(),
+})
 
 /** The Harness LLM seam, when this package can resolve it. */
 let seam = {}
@@ -207,6 +230,37 @@ async function waitForRelay(port, timeoutMs) {
  * Start the bundled relay exe when nothing is listening yet. The child is
  * detached so the relay outlives this plugin, and hidden so no console flash.
  */
+/** Port the plugin manages, for killing an untracked relay on the same port. */
+let managedPort = null
+/** PIDs of relay children spawned by this plugin, for stop/start control. */
+const spawnedChildren = new Set()
+let lastStartPort = null
+
+function killPortProcesses(port) {
+  try {
+    const { execSync } = require('node:child_process')
+    const output = execSync(`netstat -ano | findstr :${port}`, { encoding: 'utf8', windowsHide: true })
+    const pids = new Set()
+    for (const line of output.split('\n')) {
+      const parts = line.trim().split(/\s+/)
+      const pid = parts[parts.length - 1]
+      if (pid && !isNaN(Number(pid)) && Number(pid) !== 0) pids.add(Number(pid))
+    }
+    for (const pid of pids) {
+      try { execSync(`taskkill /F /PID ${pid}`, { encoding: 'utf8', windowsHide: true }) } catch {}
+    }
+  } catch {}
+}
+
+function stopRelay() {
+  for (const child of spawnedChildren) {
+    try { child.kill() } catch {}
+  }
+  spawnedChildren.clear()
+  if (managedPort) killPortProcesses(managedPort)
+  return spawnedChildren.size === 0
+}
+
 async function ensureRelay(port, proxyUrl) {
   if (await waitForRelay(port, 1500)) return 'already-running'
   if (!existsSync(RELAY_EXE)) return 'exe-missing'
@@ -224,18 +278,48 @@ async function ensureRelay(port, proxyUrl) {
     env,
   })
   child.unref()
+  spawnedChildren.add(child)
+  managedPort = port
+  lastStartPort = port
 
   return (await waitForRelay(port, 25000)) ? 'started' : 'timeout'
 }
 
+/** Safe JSON parse with a fallback for the string-valued settings fields. */
+function parseSetting(raw, fallback) {
+  if (typeof raw === 'object' && raw !== null) return raw
+  try {
+    const value = JSON.parse(String(raw ?? ''))
+    return value ?? fallback
+  } catch {
+    return fallback
+  }
+}
+
 class DuckAIAdapter extends BaseAdapter {
-  constructor(baseURL) {
+  constructor(baseURL, settings) {
     super()
     this.baseURL = baseURL
     this.origin = baseURL.replace(/\/+$/, '').replace(/\/v1$/, '')
+    /** Live settings from the plugin's volatile config fields. */
+    this.settings = settings ?? {}
     /** Last usable catalog, and when it was fetched. */
     this.cached = null
     this.cachedAt = 0
+  }
+
+  /** Re-read volatile settings and drop the catalog so overrides apply now. */
+  updateSettings(settings) {
+    this.settings = settings ?? {}
+    this.cached = null
+    this.cachedAt = 0
+  }
+
+  /** Force a fresh catalog fetch, used by the settings page's Refresh button. */
+  refreshCatalog() {
+    this.cached = null
+    this.cachedAt = 0
+    return this.catalog()
   }
 
   providerInfo(provider) {
@@ -281,21 +365,30 @@ class DuckAIAdapter extends BaseAdapter {
       if (!response.ok) throw new Error('HTTP ' + response.status)
       const payload = await response.json()
       const live = Array.isArray(payload?.data) ? payload.data : []
+      const s = this.settings
+      const efforts = parseSetting(s.effortsJson, {})
+      const hidden = parseSetting(s.hiddenJson, [])
+      const hidePaid = s.hidePaid === true || s.hidePaid === 'true'
+      const hiddenSet = Array.isArray(hidden) ? new Set(hidden.map(String)) : new Set()
       const models = []
       for (const item of live) {
         if (typeof item?.id !== 'string' || item.id.length === 0) continue
-        const base = typeof item.display_name === 'string' && item.display_name.length > 0
+        if (hiddenSet.has(item.id)) continue
+        let base = typeof item.display_name === 'string' && item.display_name.length > 0
           ? item.display_name
           : item.id
         // The picker shows the name only, so the paid marker has to live there.
         const paid = item.access === 'paid'
+        if (hidePaid && paid) continue
+        let effortList = Array.isArray(item.capabilities?.reasoning_effort)
+          ? item.capabilities.reasoning_effort.filter(tier => typeof tier === 'string')
+          : []
+        if (Array.isArray(efforts[item.id])) effortList = efforts[item.id].filter(tier => typeof tier === 'string')
         models.push({
           id: item.id,
           name: paid ? base + '（付费）' : base,
           description: paid ? '需 duck.ai 订阅' : '免费',
-          efforts: Array.isArray(item.capabilities?.reasoning_effort)
-            ? item.capabilities.reasoning_effort.filter(tier => typeof tier === 'string')
-            : [],
+          efforts: effortList,
         })
       }
       if (models.length === 0) throw new Error('empty catalog')
@@ -648,17 +741,68 @@ class DuckAIAdapter extends BaseAdapter {
   }
 }
 
+/** Read one config field that may be a plain value or a volatile object. */
+function cfg(config, key, fallback) {
+  const raw = config?.[key]
+  if (raw !== undefined && typeof raw === 'object' && typeof raw.get === 'function') return raw.get()
+  return raw ?? fallback
+}
+
+/** Snapshot every setting the adapter and relay control use. */
+function readSettings(config) {
+  return {
+    relayPort: cfg(config, 'relayPort', DEFAULT_RELAY_PORT),
+    proxyUrl: cfg(config, 'proxyUrl', ''),
+    baseURL: cfg(config, 'baseURL', ''),
+    serviceEnabled: cfg(config, 'serviceEnabled', true),
+    hidePaid: cfg(config, 'hidePaid', false),
+    effortsJson: cfg(config, 'effortsJson', '{}'),
+    hiddenJson: cfg(config, 'hiddenJson', '[]'),
+    command: cfg(config, 'command', ''),
+  }
+}
+
+/** Expose the control surface used by the settings page, on the Cordis ctx. */
+function exposeControls(ctx, adapter, getPort) {
+  if (typeof ctx.reflect?.provide !== 'function') return
+  ctx.reflect.provide('duckaiFree', {
+    status: async () => {
+      const port = getPort()
+      const up = await waitForRelay(port, 1200)
+      return { running: up, port, models: adapter.cached?.length ?? 0 }
+    },
+    refresh: async () => {
+      await adapter.refreshCatalog()
+      return { ok: true, models: adapter.cached?.length ?? 0 }
+    },
+    start: async () => {
+      const r = await ensureRelay(getPort(), cfg(adapter.settings, 'proxyUrl', ''))
+      return { ok: r !== 'exe-missing' && r !== 'timeout', result: r }
+    },
+    stop: async () => {
+      stopRelay()
+      return { ok: true, note: '已停止本插件启动的中继进程' }
+    },
+    applySettings: async (patch) => {
+      adapter.updateSettings({ ...adapter.settings, ...(patch ?? {}) })
+      return { ok: true }
+    },
+  })
+}
+
 /**
  * Mount the provider route for as long as this plugin is enabled.
  * @param ctx - Cordis context carrying the llm service.
  * @param config - row config; baseURL points at the relay /v1 root.
  */
 export function apply(ctx, config) {
-  const port = Number(config?.relayPort ?? DEFAULT_RELAY_PORT)
-  const proxyUrl = typeof config?.proxyUrl === 'string' ? config.proxyUrl : ''
+  const settings = readSettings(config)
+  const port = Number(settings.relayPort) || DEFAULT_RELAY_PORT
+  const proxyUrl = String(settings.proxyUrl ?? '')
 
   // Bring the bundled relay up as soon as the plugin is enabled.
   ctx.effect(() => {
+    if (settings.serviceEnabled === false || settings.serviceEnabled === 'false') return () => {}
     ensureRelay(port, proxyUrl).then(result => {
       console.log('[duckai-free] relay: ' + result)
     }).catch(error => {
@@ -667,7 +811,47 @@ export function apply(ctx, config) {
     return () => {}
   })
 
-  const baseURL = String(config?.baseURL ?? 'http://127.0.0.1:' + port + '/v1').replace(/\/+$/, '')
-  const adapter = new DuckAIAdapter(baseURL)
+  const baseURL = String(settings.baseURL || 'http://127.0.0.1:' + port + '/v1').replace(/\/+$/, '')
+  const adapter = new DuckAIAdapter(baseURL, settings)
+
+  // Volatile fields can change at runtime; follow them and rebuild the catalog.
+  if (config && typeof config === 'object') {
+    for (const key of ['hidePaid', 'effortsJson', 'hiddenJson', 'proxyUrl']) {
+      const field = config[key]
+      if (field !== null && typeof field === 'object' && typeof field.get === 'function') {
+        ctx.effect(() => {
+          // Reading get() tracks the observable value.
+          const value = field.get()
+          adapter.updateSettings({ ...adapter.settings, [key]: value })
+        }, 'duckai-free: setting ' + key)
+      }
+    }
+  }
+
+  exposeControls(ctx, adapter, () => Number(readSettings(config).relayPort) || DEFAULT_RELAY_PORT)
+
+  // Control channel: the settings page writes a "action:nonce" command string.
+  // We react once per distinct value so a button press is never missed.
+  let seenCommand = null
+  ctx.effect(() => {
+    const command = String(cfg(config, 'command', '') ?? '')
+    if (command.length === 0 || command === seenCommand) return
+    seenCommand = command
+    const action = command.split(':')[0]
+    void (async () => {
+      try {
+        if (action === 'start') {
+          await ensureRelay(Number(readSettings(config).relayPort) || DEFAULT_RELAY_PORT, String(cfg(config, 'proxyUrl', '')))
+        } else if (action === 'stop') {
+          stopRelay()
+        } else if (action === 'refresh') {
+          await adapter.refreshCatalog()
+        }
+      } catch (error) {
+        console.error('[duckai-free] command ' + action + ' failed: ' + (error?.message ?? error))
+      }
+    })()
+  }, 'duckai-free: command channel')
+
   ctx.effect(() => ctx.llm.registerAdapter([PROVIDER], adapter))
 }
