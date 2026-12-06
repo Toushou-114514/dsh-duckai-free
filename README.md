@@ -22,19 +22,16 @@
 
 ## 安装
 
-在 DSH 的 **插件 → 添加插件** 里填入
+插件源代码在 GitHub 上，但中继程序 **DuckAI2API.exe**（约 59 MB）没有存进 Git，请按下面步骤安装：
 
-`dsh-duckai-free`
-
-或
-
-`https://github.com/Toushou-114514/dsh-duckai-free`
+1. 在 DSH 的 **插件 → 添加插件** 里填入 `https://github.com/Toushou-114514/dsh-duckai-free` 添加插件源。
+2. 从 [Releases](https://github.com/Toushou-114514/dsh-duckai-free/releases) 页面下载最新的 `DuckAI2API.exe` 附件。
+3. 把下载的 `DuckAI2API.exe` 放到插件安装目录的 `dist/` 文件夹里（与 `dist/.env.example` 同级）。
+4. 启用插件，中继会在后台自动启动（首次约 5–15 秒）。新开一个会话，模型选择框里就能看到 `DuckAI Free`。
 
 或者
 
 对**AGENT**说“oi帮我装一下这个插件`https://github.com/Toushou-114514/dsh-duckai-free`”
-
-启用插件后中继会在后台自动启动（首次约 5–15 秒），新开一个会话，模型选择框里就能看到 `DuckAI Free`。
 
 ## 配置
 
