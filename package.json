@@ -1,6 +1,6 @@
 {
   "name": "dsh-duckai-free",
-  "version": "1.5.0",
+  "version": "1.5.2",
   "type": "module",
   "description": "DuckAI Free provider for DeepSeek Harness: live duck.ai model catalog, live thinking tiers, and GPT Image 2 generation through a bundled DuckAI2API relay.",
   "keywords": [
@@ -16,13 +16,18 @@
   ],
   "license": "MIT",
   "author": "dsh-duckai-free contributors",
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.19.0"
+  },
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.png"
   },
   "files": [
     "index.js",
+    "client.js",
     "cordis.patch.yml",
     "dist/DuckAI2API.exe",
     "dist/.env.example",
@@ -31,7 +36,8 @@
     "icon.png",
     "README.md",
     "README.EN.md",
-    "README.ZHTW.md"
+    "README.ZHTW.md",
+    "Update Log.md"
   ],
   "engines": {
     "dsh": ">=0.2.2-rc.5"
@@ -43,6 +49,14 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
     }
   }
 }
