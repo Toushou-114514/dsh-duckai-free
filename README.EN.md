@@ -1,60 +1,62 @@
 # dsh-duckai-free
 
-[简体中文](README.md) | [繁体中文](README.ZHTW.md) | [English](README.EN.md)
+[简体中文](README.md) | [繁體中文](README.ZHTW.md) | [English](README.EN.md)
 
-Adds **free DuckAI models** to [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). Once installed, the model picker gains a `DuckAI Free` category (provider id `duckaifree`).
+Bring **DuckAI free models** to [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). After installing, a `DuckAI Free` category (provider id `duckaifree`) will appear in the model picker.
 
 ## What it does
 
-- **Live model list**: models come straight from duck.ai's own catalog, so when duck.ai swaps models the picker follows — nothing is hard-coded.
-- **Live thinking tiers**: the tiers each model supports (none / low / medium) are read from the official `capabilities.reasoning_effort` field, so unsupported tiers never appear in the picker.
-- **Paid models marked**: models that need a duck.ai subscription carry the literal marker `（付费）` right after the name (the marker stays in Chinese in the UI).
-- **GPT Image 2 generation**: select that model, describe the picture, and an image comes back in roughly 25–30 seconds.
-- **Bundled relay**: the plugin ships DuckAI2API as `dist/DuckAI2API.exe` and starts it in the background when the plugin is enabled — no Python install, no batch file.
+- **Live model list sync**: Models are pulled in real time from duck.ai's official catalog. When duck.ai swaps models, this list follows — nothing is hardcoded in the plugin.
+- **Live thinking-tier sync**: Which tiers each model supports (none / low / medium) is read directly from the official `capabilities.reasoning_effort`. Unsupported tiers won't show up in the picker.
+- **Paid models labeled**: Models that require a duck.ai subscription are marked with `(付费)` after their name.
+- **GPT Image 2 generation**: Pick this model, describe the scene, and get an image back in about 25–30 seconds.
+- **Bundled relay**: The plugin ships with the DuckAI2API relay (`dist/DuckAI2API.exe`), which auto-starts in the background when the plugin is enabled — **no Python to install, no .bat to run manually**.
 
-## Requirements
+## Prerequisites
 
 **Windows only.**
 
-The plugin starts its bundled relay, which talks to duck.ai. Because duck.ai only serves IPs outside mainland China, **you need a proxy** there — otherwise the catalog falls back to the built-in snapshot (all free, no thinking tiers).
+The plugin launches the bundled relay to reach duck.ai. Since duck.ai only serves non–mainland-China exit IPs, **if you are in mainland China you must use a proxy**, otherwise the plugin **won't work**.
 
-Set your proxy in the plugin config as `proxyUrl`, e.g. `http://127.0.0.1:7890`.
+The proxy port is set in the plugin config's `proxyUrl`, e.g. `http://127.0.0.1:7890`.
 
 ## Installation
 
-In DSH, open **Plugins → Add plugin** and enter
+Easiest: in the plugins page click **+ Add Plugin**, enter `dsh-duckai-free`, and install.
 
-`dsh-duckai-free`
+The plugin source is on GitHub, but the relay binary **DuckAI2API.exe** (~59 MB) is not stored in Git. Please install it with the steps below:
 
-or
+1. In DSH's **Plugins → Add Plugin**, enter `https://github.com/Toushou-114514/dsh-duckai-free` to add the plugin source.
+2. Download the latest `DuckAI2API.exe` asset from the [Releases](https://github.com/Toushou-114514/dsh-duckai-free/releases) page.
+3. Put the downloaded `DuckAI2API.exe` into the plugin install directory's `dist/` folder (next to `dist/.env.example`).
+4. Enable the plugin; the relay auto-starts in the background (about 5–15 seconds on first run). Open a new session and you'll see `DuckAI Free` in the model picker.
 
-`https://github.com/Toushou-114514/dsh-duckai-free`
+Or
 
-or tell your **AGENT**: "oi help me install this plugin `https://github.com/Toushou-114514/dsh-duckai-free`"
-
-After enabling, the bundled relay starts automatically in the background (5–15 seconds on first run). Start a new session and `DuckAI Free` appears in the model picker.
+Tell the **AGENT**: "hey install this plugin for me `https://github.com/Toushou-114514/dsh-duckai-free`".
 
 ## Configuration
 
-The patch row has three settings:
+The patch block has three configurable fields:
 
 ```yaml
 - id: duckai-free
   name: dsh-duckai-free
   config:
-    baseURL: http://127.0.0.1:54188/v1   # relay root
+    baseURL: http://127.0.0.1:54188/v1   # relay address
     relayPort: 54188                     # relay port
-    proxyUrl: http://127.0.0.1:7890      # local HTTP proxy (Clash / FlClash / V2Ray)
+    proxyUrl: http://127.0.0.1:7890      # local proxy (HTTP port of Clash/FlClash/V2Ray)
 ```
 
-Leave `proxyUrl` empty to use `DUCKAI_PROXY` from `dist/.env`.
+If `proxyUrl` is left empty, the `DUCKAI_PROXY` in `dist/.env` is used instead.
 
 ## Limitations
 
-- Text only: images in the conversation are not forwarded to the model.
-- Paid models are listed, but calls fail without a duck.ai subscription.
-- Image generation is fixed at `1024x1024`, one image per request.
-- Usage shows 0: duck.ai's stream reports no token counts.
+- Text-only chat; images in a conversation are not passed to the model.
+- Paid models appear in the list, but calling them without a duck.ai subscription will fail.
+- Image generation is fixed at `1024x1024`, single image.
+- Usage is shown as 0; duck.ai's stream doesn't return token counts.
+- If you are in **mainland China**, you must **use a proxy**, otherwise the models won't work.
 
 ## License
 
@@ -64,4 +66,4 @@ MIT
 
 Made by [Toushou](https://github.com/Toushou-114514)
 
-Repository: [dsh-duckai-free](https://github.com/Toushou-114514/dsh-duckai-free)
+Source: [dsh-duckai-free](https://github.com/Toushou-114514/dsh-duckai-free)
